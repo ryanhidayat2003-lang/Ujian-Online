@@ -1,4 +1,4 @@
-<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SMART ONLINE EXAM - ADMIN</title><style>:root{font:16px system-ui,Segoe UI,sans-serif;color:#163451;background:#eef5fc}*{box-sizing:border-box}body{margin:0}.wrap{max-width:930px;margin:auto;padding:20px 14px 45px}header{background:linear-gradient(110deg,#0754a3,#19a8d8);color:#fff;border-radius:16px;padding:23px}h1{margin:0;font-size:26px}header p{margin:7px 0}.card{background:white;border-radius:15px;padding:22px;margin:15px 0;box-shadow:0 2px 15px #2346a012}.hidden{display:none!important}input,select{padding:11px;border:1px solid #b2c8dd;border-radius:8px;font:inherit;max-width:100%;width:100%;margin:5px 0 12px}label{font-weight:600;display:block}button{background:#0967b5;color:white;border:0;border-radius:9px;padding:11px 15px;cursor:pointer;font-weight:700;margin:3px}button.alt{background:#e2edf8;color:#17507d}button.danger{background:#b3261e}button:disabled{opacity:.5}.small{font-size:13px;color:#627d94}.row{display:grid;grid-template-columns:1fr 1fr;gap:15px}.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}.status{padding:13px;background:#e9f5ff;border-radius:9px;margin:10px 0}.error{color:#ad271c}.ok{color:#086e50}.actions{display:flex;flex-wrap:wrap;gap:5px}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:9px;border-bottom:1px solid #dbe6f1;text-align:left}th{background:#edf4fb}details{border:1px solid #cbe0f5;border-radius:10px;padding:12px 15px;margin-bottom:14px;background:#f8fbff}summary{font-weight:700;cursor:pointer;color:#0754a3}@media(max-width:640px){.row,.row3{grid-template-columns:1fr}.card{padding:16px}}</style><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script></head><body><div class="wrap"><header><h1>SMART ONLINE EXAM - ADMIN</h1><p id="headerSub">Sistem Ujian Online Multi Bank Soal • Koreksi Otomatis Server</p></header><section id="adminLogin" class="card"><h2>Login Admin Penguji</h2><label>Email admin<input id="adminEmail" type="email"></label><label>Password<input id="adminPassword" type="password"></label><button id="login">Login</button><p class="error" id="loginMsg"></p></section><section id="adminPanel" class="card hidden"><h2>Dashboard Admin Penguji</h2><details id="bankAccordion"><summary>+ Manajemen Bank Soal (Import Excel & Buat Sesi Ujian Baru)</summary><div style="margin-top:14px"><h3 style="margin:0 0 6px;font-size:16px">A. Import Bank Soal dari Excel / CSV</h3><p class="small" style="margin-top:0">Header wajib: NO, PERTANYAAN, PILIHAN_A, PILIHAN_B, PILIHAN_C, PILIHAN_D, KUNCI_JAWABAN, PEMBAHASAN, TINGKAT_KESULITAN, REFERENSI_MATERI.</p><div class="row"><div><label>Nama Materi / Bank Soal<input id="bankName" placeholder="Contoh: Sosialisasi Qita by BRI"></label></div><div><label>File Excel (.xlsx / .xls / .csv)<input id="bankFile" type="file" accept=".xlsx,.xls,.csv"></label></div></div><button id="importBtn">Import Bank Soal</button><span id="importInfo" class="small" style="margin-left:8px"></span><hr style="border:0;border-top:1px solid #d5e4f2;margin:16px 0"><h3 style="margin:0 0 6px;font-size:16px">B. Buat Sesi Ujian dari Bank Soal</h3><div class="row"><div><label>Pilih Bank Soal<select id="bankSelect"></select></label></div><div><label>Judul Sesi Ujian<input id="examTitle" placeholder="Contoh: Ujian Kompetensi Batch 1"></label></div></div><div class="row3"><div><label>Mode Soal<select id="examMode"><option value="all">Semua Soal dalam Bank</option><option value="random">Ambil Sebagian Secara Acak</option></select></label></div><div><label>Jumlah Soal (jika Acak)<input id="examCount" type="number" min="1" value="25"></label></div><div><label>KKM / Nilai Minimum<input id="examPassing" type="number" min="0" max="100" value="70"></label></div></div><button id="createExamBtn" style="background:#087b58">Buat Sesi Ujian Baru</button></div></details><label>Pilih Sesi Ujian Aktif / Riwayat<select id="examSelect"></select></label><p class="status" id="infoFormula">Koreksi otomatis di server Supabase. Kunci jawaban tidak dimuat ke browser peserta.</p><p id="adminState" class="status">Memuat status sesi...</p><label>Durasi ujian (5 sampai 180 menit)<input id="minutes" type="number" min="5" max="180" value="30"></label><div class="actions"><button id="configure">Simpan Durasi</button><button id="start" style="background:#087b58">MULAI UJIAN</button><button id="end" class="danger">AKHIRI UJIAN</button><button id="results">Muat Daftar Peserta</button><button id="export" class="alt">Ekspor Nilai & Jawaban CSV</button><button id="reset" class="danger">Reset Sesi Ujian</button><button id="logout" class="alt">Keluar Admin</button></div><p class="small">Reset akan menghapus seluruh peserta dan jawaban pada sesi yang dipilih. Ekspor hasil terlebih dahulu.</p><div class="scroll"><table><thead><tr><th>Nama</th><th>ID</th><th>Terjawab</th><th>Benar</th><th>Nilai</th><th>Pelanggaran</th><th>Status</th></tr></thead><tbody id="participants"></tbody></table></div></section><p id="message" role="status"></p></div><script>
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SMART ONLINE EXAM - ADMIN</title><style>:root{font:16px system-ui,Segoe UI,sans-serif;color:#163451;background:#eef5fc}*{box-sizing:border-box}body{margin:0}.wrap{max-width:930px;margin:auto;padding:20px 14px 45px}header{background:linear-gradient(110deg,#0754a3,#19a8d8);color:#fff;border-radius:16px;padding:23px}h1{margin:0;font-size:26px}header p{margin:7px 0}.card{background:white;border-radius:15px;padding:22px;margin:15px 0;box-shadow:0 2px 15px #2346a012}.hidden{display:none!important}input,select{padding:11px;border:1px solid #b2c8dd;border-radius:8px;font:inherit;max-width:100%;width:100%;margin:5px 0 12px}label{font-weight:600;display:block}button{background:#0967b5;color:white;border:0;border-radius:9px;padding:11px 15px;cursor:pointer;font-weight:700;margin:3px}button.alt{background:#e2edf8;color:#17507d}button.danger{background:#b3261e}button:disabled{opacity:.5}.small{font-size:13px;color:#627d94}.row{display:grid;grid-template-columns:1fr 1fr;gap:15px}.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}.status{padding:13px;background:#e9f5ff;border-radius:9px;margin:10px 0}.error{color:#ad271c}.ok{color:#086e50}.actions{display:flex;flex-wrap:wrap;gap:5px}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:9px;border-bottom:1px solid #dbe6f1;text-align:left}th{background:#edf4fb}details{border:1px solid #cbe0f5;border-radius:10px;padding:12px 15px;margin-bottom:14px;background:#f8fbff}summary{font-weight:700;cursor:pointer;color:#0754a3}@media(max-width:640px){.row,.row3{grid-template-columns:1fr}.card{padding:16px}}</style><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script></head><body><div class="wrap"><header><h1>SMART ONLINE EXAM - ADMIN</h1><p id="headerSub">Sistem Ujian Online Multi Bank Soal • Koreksi Otomatis Server</p></header><section id="adminLogin" class="card"><h2>Login Admin Penguji</h2><label>Email admin<input id="adminEmail" type="email"></label><label>Password<input id="adminPassword" type="password"></label><button id="login">Login</button><p class="error" id="loginMsg"></p></section><section id="adminPanel" class="card hidden"><h2>Dashboard Admin Penguji</h2><details id="bankAccordion"><summary>+ Manajemen Bank Soal (Import Excel & Buat Sesi Ujian Baru)</summary><div style="margin-top:14px"><h3 style="margin:0 0 6px;font-size:16px">A. Import Bank Soal dari Excel / CSV</h3><p class="small" style="margin-top:0">Header wajib: NO, PERTANYAAN, PILIHAN_A, PILIHAN_B, PILIHAN_C, PILIHAN_D, KUNCI_JAWABAN, PEMBAHASAN, TINGKAT_KESULITAN, REFERENSI_MATERI.</p><div class="row"><div><label>Nama Materi / Bank Soal<input id="bankName" placeholder="Contoh: Sosialisasi Qita by BRI"></label></div><div><label>File Excel (.xlsx / .xls / .csv)<input id="bankFile" type="file" accept=".xlsx,.xls,.csv"></label></div></div><button id="importBtn">Import Bank Soal</button><span id="importInfo" class="small" style="margin-left:8px"></span><hr style="border:0;border-top:1px solid #d5e4f2;margin:16px 0"><h3 style="margin:0 0 6px;font-size:16px">B. Buat Sesi Ujian dari Bank Soal</h3><div class="row"><div><label>Pilih Bank Soal<select id="bankSelect"></select></label></div><div><label>Judul Sesi Ujian<input id="examTitle" placeholder="Contoh: Ujian Kompetensi Batch 1"></label></div></div><div class="row3"><div><label>Mode Soal<select id="examMode"><option value="all">Semua Soal dalam Bank</option><option value="random">Ambil Sebagian Secara Acak</option></select></label></div><div><label>Jumlah Soal (jika Acak)<input id="examCount" type="number" min="1" value="25"></label></div><div><label>KKM / Nilai Minimum<input id="examPassing" type="number" min="0" max="100" value="70"></label></div></div><div class="row"><div><label>Durasi Ujian (menit)<input id="newExamMinutes" type="number" min="5" max="180" value="30"></label></div><div><label>Jadwal Jam Mulai Otomatis (Kosongkan jika mulai manual)<input id="newExamSchedule" type="datetime-local"></label></div></div><button id="createExamBtn" style="background:#087b58">Buat Sesi Ujian Baru</button></div></details><label>Pilih Sesi Ujian Aktif / Riwayat<select id="examSelect"></select></label><p class="status" id="infoFormula">Koreksi otomatis di server Supabase. Kunci jawaban tidak dimuat ke browser peserta.</p><p id="adminState" class="status">Memuat status sesi...</p><div class="row"><div><label>Durasi ujian (5 sampai 180 menit)<input id="minutes" type="number" min="5" max="180" value="30"></label></div><div><label>Jadwal Mulai Otomatis (opsional)<input id="scheduleInput" type="datetime-local"></label></div></div><div class="actions"><button id="configure">Simpan Durasi & Jadwal</button><button id="start" style="background:#087b58">MULAI UJIAN</button><button id="end" class="danger">AKHIRI UJIAN</button><button id="results">Muat Daftar Peserta</button><button id="export" class="alt">Ekspor Nilai & Jawaban CSV</button><button id="reset" class="danger">Reset Sesi Ujian</button><button id="logout" class="alt">Keluar Admin</button></div><p class="small">Reset akan menghapus seluruh peserta dan jawaban pada sesi yang dipilih. Ekspor hasil terlebih dahulu.</p><div class="scroll"><table><thead><tr><th>Nama</th><th>ID</th><th>Terjawab</th><th>Benar</th><th>Nilai</th><th>Pelanggaran</th><th>Status</th></tr></thead><tbody id="participants"></tbody></table></div></section><p id="message" role="status"></p></div><script>
 const URL='https://dhxafzgbwhgdnacwlwmx.supabase.co';
 const KEY='sb_publishable_601cYcH5OIyjzDPN-qFQew_zSlR3EcZ';
 const $=id=>document.getElementById(id);
@@ -14,6 +14,18 @@ async function request(path,body,auth=false){
 }
 const rpc=(name,body={},auth=false)=>request('/rest/v1/rpc/'+name,body,auth);
 function guarded(fn){return async()=>{try{notice('');await fn()}catch(e){notice(e.message,true)}}}
+
+function toLocalInput(iso){
+  if(!iso)return '';
+  const d=new Date(iso);if(isNaN(d))return '';
+  const pad=n=>String(n).padStart(2,'0');
+  return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes());
+}
+function toIsoOrNull(val){return val?new Date(val).toISOString():null}
+function fmtWIB(iso){
+  if(!iso)return 'Manual';
+  return new Date(iso).toLocaleString('id-ID',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+' WIB';
+}
 
 function norm(s){return String(s??'').trim().toUpperCase().replace(/\s+/g,'_')}
 function csvRows(text){const rows=[];let row=[],field='',q=false;for(let i=0;i<text.length;i++){let c=text[i];if(c==='"'){if(q&&text[i+1]==='"'){field+='"';i++}else q=!q}else if(c===','&&!q){row.push(field);field=''}else if((c==='\n'||c==='\r')&&!q){if(c==='\r'&&text[i+1]==='\n')i++;row.push(field);if(row.some(x=>String(x).trim()))rows.push(row);row=[];field=''}else field+=c}row.push(field);if(row.some(x=>String(x).trim()))rows.push(row);return rows}
@@ -55,10 +67,10 @@ async function refreshAll(keepSelection=true){
   });
   if(keepSelection&&prevExam&&exams.some(x=>x.id===prevExam))eSel.value=prevExam;
   if(!banks.length||!exams.length)$('bankAccordion').open=true;
-  updateStateUI();
+  updateStateUI(true);
 }
 
-function updateStateUI(){
+function updateStateUI(syncInputs=false){
   const e=getSelectedExam();
   if(!e){
     $('adminState').textContent='Belum ada sesi ujian. Klik "+ Manajemen Bank Soal" di atas untuk mengimpor soal & membuat sesi.';
@@ -70,8 +82,11 @@ function updateStateUI(){
   const rem=e.status==='running'&&end?formatTime(Math.max(0,end-Date.now())):'00:00';
   $('headerSub').textContent=e.title+' ('+e.bank+') • '+e.question_count+' soal pilihan ganda';
   $('infoFormula').textContent='Koreksi otomatis: '+e.question_count+' soal ('+(e.mode==='all'?'Semua Soal':'Soal Acak')+'), KKM '+e.passing_score+', nilai = (jumlah benar / '+e.question_count+') × 100.';
-  $('adminState').textContent='Status: '+e.status+' | Durasi: '+e.duration_minutes+' menit | Peserta: '+e.participants+' | Sisa waktu: '+rem;
-  if(document.activeElement!==$('minutes'))$('minutes').value=e.duration_minutes;
+  $('adminState').textContent='Status: '+e.status.toUpperCase()+' | Jadwal Mulai: '+fmtWIB(e.scheduled_at)+' | Durasi: '+e.duration_minutes+' menit | Peserta: '+e.participants+' | Sisa waktu: '+rem;
+  if(syncInputs){
+    if(document.activeElement!==$('minutes'))$('minutes').value=e.duration_minutes;
+    if(document.activeElement!==$('scheduleInput'))$('scheduleInput').value=toLocalInput(e.scheduled_at);
+  }
 }
 
 async function loadResults(){
@@ -116,10 +131,10 @@ $('login').onclick=guarded(async()=>{
   await refreshAll(false);
   await loadResults();
   clearInterval(poller);
-  poller=setInterval(async()=>{try{exams=await rpc('mse_admin_exams',{},true);updateStateUI()}catch{}},3000);
+  poller=setInterval(async()=>{try{exams=await rpc('mse_admin_exams',{},true);updateStateUI(false)}catch{}},3000);
 });
 
-$('examSelect').onchange=guarded(async()=>{updateStateUI();await loadResults()});
+$('examSelect').onchange=guarded(async()=>{updateStateUI(true);await loadResults()});
 
 $('importBtn').onclick=guarded(async()=>{
   const f=$('bankFile').files[0];if(!f)throw Error('Pilih file Excel (.xlsx) atau CSV terlebih dahulu.');
@@ -138,23 +153,24 @@ $('createExamBtn').onclick=guarded(async()=>{
   const title=$('examTitle').value.trim();if(title.length<2)throw Error('Isi judul sesi ujian.');
   const d=await rpc('mse_admin_create_exam',{
     p_bank:bank,p_title:title,p_mode:$('examMode').value,
-    p_count:Number($('examCount').value),p_minutes:Number($('examCount').value?30:30),
-    p_passing:Number($('examPassing').value)
+    p_count:Number($('examCount').value),p_minutes:Number($('newExamMinutes').value)||30,
+    p_passing:Number($('examPassing').value),
+    p_scheduled:toIsoOrNull($('newExamSchedule').value)
   },true);
-  $('examTitle').value='';
+  $('examTitle').value='';$('newExamSchedule').value='';
   await refreshAll(false);
   $('examSelect').value=d.id;
-  updateStateUI();
+  updateStateUI(true);
   await loadResults();
   $('bankAccordion').open=false;
-  notice('Sesi ujian baru dibuat ('+d.count+' soal). Peserta sekarang dapat masuk ruang tunggu.');
+  notice('Sesi ujian baru dibuat ('+d.count+' soal).');
 });
 
 $('configure').onclick=guarded(async()=>{
   const e=getSelectedExam();if(!e)throw Error('Pilih sesi ujian terlebih dahulu.');
   const n=Number($('minutes').value);if(!Number.isInteger(n)||n<5||n>180)throw Error('Durasi harus 5-180 menit.');
-  await rpc('mse_admin_update_duration',{p_exam:e.id,p_minutes:n},true);
-  await refreshAll(true);notice('Durasi ujian disimpan.');
+  await rpc('mse_admin_update_schedule',{p_exam:e.id,p_minutes:n,p_scheduled:toIsoOrNull($('scheduleInput').value)},true);
+  await refreshAll(true);notice('Durasi dan jadwal mulai ujian disimpan.');
 });
 
 $('start').onclick=guarded(async()=>{
