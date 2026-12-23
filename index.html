@@ -1,1 +1,174 @@
-<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Peserta | SMART ONLINE EXAM</title><style>:root{font-family:system-ui,Segoe UI,sans-serif;background:#eff5fb;color:#173753}*{box-sizing:border-box}body{margin:0}.wrap{max-width:1050px;margin:auto;padding:18px}header{background:linear-gradient(110deg,#0755a4,#18a6d7);padding:22px;color:white;border-radius:16px}h1{margin:0;font-size:25px}header p{margin:7px 0}.card{background:white;border-radius:14px;padding:20px;margin:16px 0;box-shadow:0 3px 18px #20568013}h2{margin-top:0}input,select{padding:11px;border:1px solid #b4c8da;border-radius:8px;width:100%;font:inherit;margin:5px 0 12px}label{display:block;font-weight:650}button{background:#096ab8;color:white;border:0;border-radius:9px;padding:11px 15px;cursor:pointer;font-weight:700;margin:3px}button.alt{background:#e6f0f9;color:#16517e}button.danger{background:#b3261e}button:disabled{opacity:.45}.hidden{display:none!important}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}.status{padding:13px;background:#eaf4ff;border-radius:9px}.muted{font-size:13px;color:#59758d}.error{color:#ad271c}.good{color:#08724d}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;min-width:680px}th,td{border-bottom:1px solid #dfebf5;padding:10px;text-align:left;font-size:13px}th{background:#edf5fb}.opt{display:flex;gap:12px;border:1px solid #ccddeb;border-radius:9px;padding:13px;margin:9px 0;font-weight:400;cursor:pointer}.opt:has(input:checked){background:#e9f7ff;border-color:#0878bc}.opt input{width:auto;margin:3px}.numbers{display:flex;flex-wrap:wrap;gap:5px}.numbers button{padding:8px;min-width:39px;background:#e4eff8;color:#17507d}.numbers button.done{background:#b6ebd7}.timer{font-size:24px;font-weight:800;color:#095da3}@media(max-width:600px){.grid{grid-template-columns:1fr}.card{padding:15px}}</style></head><body><div class="wrap"><header><h1>SMART ONLINE EXAM</h1><p>Halaman Peserta • Multi-Materi</p></header><section class="card" id="join" data-view><h2>Masuk Ruang Tunggu</h2><label>Pilih Ujian<select id="examSelect"></select></label><label>Nama Lengkap<input id="name" maxlength="100"></label><label>Nomor Identitas / Pekerja<input id="employee" maxlength="60"></label><button id="joinBtn">Masuk Ruang Tunggu</button><button id="refreshExams" class="alt">Muat Daftar Ujian</button></section><section class="card hidden" id="waiting" data-view><h2>Ruang Tunggu</h2><p id="waitingInfo" class="status">Menunggu Admin Penguji menekan MULAI UJIAN.</p><button id="clearSession" class="alt">Ganti Peserta (hapus sesi browser)</button></section><section class="card hidden" id="exam" data-view><div class="row"><strong id="progress"></strong><strong class="timer" id="timer"></strong></div><p class="status" id="anti">Anti-Cheating 3 tahap aktif.</p><p class="muted" id="saved">Jawaban disimpan ke server.</p><h2 id="question"></h2><div id="options"></div><div class="row"><button id="prev" class="alt">Sebelumnya</button><button id="next">Berikutnya</button><button id="submit" class="alt">Kumpulkan Jawaban</button></div><h3>Navigasi Soal</h3><div class="numbers" id="nav"></div></section><section class="card hidden" id="done" data-view><h2>Ujian Selesai</h2><p id="doneInfo" class="status"></p><p>Jawaban sudah tersimpan. Nilai hanya tersedia di Dashboard Admin.</p></section><p id="msg" role="status"></p></div><script>const URL='https://dhxafzgbwhgdnacwlwmx.supabase.co',KEY='sb_publishable_601cYcH5OIyjzDPN-qFQew_zSlR3EcZ';const $=id=>document.getElementById(id);let jwt='';function show(id){document.querySelectorAll('[data-view]').forEach(e=>e.classList.toggle('hidden',e.id!==id))}function msg(s,err=false){$('msg').textContent=s;$('msg').className=err?'error':'good'}async function req(path,body,auth=false){const r=await fetch(URL+path,{method:'POST',headers:{'Content-Type':'application/json','apikey':KEY,...(auth?{Authorization:'Bearer '+jwt}:{})},body:JSON.stringify(body)});const text=await r.text();let d;try{d=JSON.parse(text)}catch{d=text}if(!r.ok)throw Error(d.message||d.error_description||'HTTP '+r.status);return d}const rpc=(name,body={},auth=false)=>req('/rest/v1/rpc/'+name,body,auth);function safe(fn){return async()=>{try{msg('');await fn()}catch(e){msg(e.message,true)}}}function csvCell(x){const t=String(x??'');return '"'+(/^[=+@-]/.test(t)?"'":'')+t.replace(/"/g,'""')+'"'}function downloadCsv(rows,name){const blob=new Blob(['\ufeff'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}let token=localStorage.getItem('mse_token')||'',questions=[],position=0,phase='',poller=null,deadline=0,offset=0,busy=false,lastEvent=0,suppress=0;async function listExams(){const list=await rpc('mse_public_exams');const sel=$('examSelect');sel.replaceChildren();list.filter(e=>e.status==='waiting').forEach(e=>{const o=document.createElement('option');o.value=e.id;o.textContent=e.title+' ('+e.question_count+' soal, '+e.duration_minutes+' menit)';sel.append(o)});if(!sel.options.length)msg('Belum ada ujian yang menerima peserta.',true)}function finish(text){phase='done';clearInterval(poller);show('done');$('doneInfo').textContent=text}function time(ms){const n=Math.max(0,Math.ceil(ms/1000));return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')}async function sync(){if(!token)return;try{const d=await rpc('mse_state',{p_token:token});offset=new Date(d.server_now).getTime()-Date.now();deadline=d.started_at?new Date(d.started_at).getTime()+d.duration_minutes*60000:0;if(d.disqualified){finish('DISKUALIFIKASI: tiga pelanggaran tercatat.');return}if(d.submitted){finish('Jawaban sudah dikumpulkan.');return}if(d.status==='ended'||d.status==='running'&&Date.now()+offset>=deadline){finish('Waktu ujian telah berakhir.');return}if(d.status==='waiting'){show('waiting');$('waitingInfo').textContent=d.title+' • Menunggu Admin memulai ujian.';return}if(d.status==='running'){if(phase!=='exam'){questions=await rpc('mse_my_questions',{p_token:token});phase='exam';show('exam');render()}$('anti').textContent='Pelanggaran: '+d.violations+'/3 • Peringatan → Kembali ke soal 1 → Diskualifikasi';tick()}}catch(e){msg(e.message,true)}}function tick(){if(phase!=='exam')return;const left=deadline-(Date.now()+offset);$('timer').textContent=time(left);$('timer').style.color=left<300000?'#b3261e':'#095da3';if(left<=0)sync()}function render(){const q=questions[position];if(!q)return;$('progress').textContent='Soal '+(position+1)+' / '+questions.length+' • '+questions.filter(x=>x.answer).length+' dijawab';$('question').textContent=q.position+'. '+q.question;const area=$('options');area.replaceChildren();['a','b','c','d'].forEach((k,i)=>{const l=document.createElement('label');l.className='opt';const input=document.createElement('input');input.type='radio';input.name='answer';input.checked=q.answer===k.toUpperCase();input.onchange=async()=>{const old=q.answer;q.answer=k.toUpperCase();render();$('saved').textContent='Menyimpan...';try{await rpc('mse_save',{p_token:token,p_position:q.position,p_answer:q.answer});$('saved').textContent='Jawaban tersimpan.'}catch(e){q.answer=old;render();msg('Gagal menyimpan jawaban: '+e.message,true)}};const span=document.createElement('span');span.textContent=k.toUpperCase()+'. '+q[k];l.append(input,span);area.append(l)});$('prev').disabled=position===0;$('next').disabled=position===questions.length-1;const nav=$('nav');nav.replaceChildren();questions.forEach((x,i)=>{const b=document.createElement('button');b.textContent=i+1;b.className=x.answer?'done':'';b.onclick=()=>{position=i;render()};nav.append(b)})}async function violation(){if(phase!=='exam'||busy||Date.now()<suppress||Date.now()-lastEvent<1800)return;busy=true;lastEvent=Date.now();try{const d=await rpc('mse_violation',{p_token:token,p_event:crypto.randomUUID()});if(d.disqualified)finish('DISKUALIFIKASI: tiga pelanggaran tercatat.');else if(d.count===2){position=0;render();alert('Pelanggaran kedua: kembali ke soal nomor 1. Jawaban tetap tersimpan.')}else if(d.count===1)alert('Peringatan pertama: jangan meninggalkan halaman ujian.')}catch(e){msg(e.message,true)}finally{busy=false;suppress=Date.now()+1600}}document.addEventListener('visibilitychange',()=>{if(document.hidden)violation()});window.addEventListener('blur',()=>{if(!document.hidden)violation()});$('joinBtn').onclick=safe(async()=>{const d=await rpc('mse_join',{p_exam:$('examSelect').value,p_name:$('name').value.trim(),p_employee_id:$('employee').value.trim()});token=d.token;localStorage.setItem('mse_token',token);phase='waiting';show('waiting');startPoll()});$('refreshExams').onclick=safe(listExams);$('clearSession').onclick=()=>{if(!confirm('Hapus sesi dari browser ini? Data di server tidak dihapus.'))return;localStorage.removeItem('mse_token');token='';phase='';clearInterval(poller);show('join');listExams()};$('prev').onclick=()=>{if(position>0){position--;render()}};$('next').onclick=()=>{if(position<questions.length-1){position++;render()}};$('submit').onclick=safe(async()=>{suppress=Date.now()+3000;if(!confirm('Kumpulkan jawaban sekarang?'))return;await rpc('mse_submit',{p_token:token});finish('Jawaban berhasil dikumpulkan.')});function startPoll(){clearInterval(poller);poller=setInterval(sync,2000);sync()}setInterval(tick,250);if(token){phase='waiting';show('waiting');startPoll()}else listExams();</script></body></html>
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SMART ONLINE EXAM</title><style>:root{font:16px system-ui,Segoe UI,sans-serif;color:#163451;background:#eef5fc}*{box-sizing:border-box}body{margin:0}.wrap{max-width:930px;margin:auto;padding:20px 14px 45px}header{background:linear-gradient(110deg,#0754a3,#19a8d8);color:#fff;border-radius:16px;padding:23px}h1{margin:0;font-size:26px}header p{margin:7px 0}.card{background:white;border-radius:15px;padding:22px;margin:15px 0;box-shadow:0 2px 15px #2346a012}.hidden{display:none!important}input,select{padding:11px;border:1px solid #b2c8dd;border-radius:8px;font:inherit;max-width:100%;width:100%;margin:5px 0 12px}label{font-weight:600;display:block}button{background:#0967b5;color:white;border:0;border-radius:9px;padding:11px 15px;cursor:pointer;font-weight:700;margin:3px}button.alt{background:#e2edf8;color:#17507d}button:disabled{opacity:.5}.small{font-size:13px;color:#627d94}.row{display:grid;grid-template-columns:1fr 1fr;gap:15px}.opt{display:flex;align-items:flex-start;gap:10px;border:1px solid #ccdaea;border-radius:10px;padding:12px;margin:8px 0;cursor:pointer;font-weight:400}.opt:has(input:checked){background:#e8f6ff;border-color:#087bc4}.opt input{width:auto;margin:4px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:7px}.grid button{margin:0;padding:9px 0;background:#dce9f5;color:#1c4a74}.grid .answered{background:#b8ebd8}.grid .active{outline:3px solid #0077c8}.status{padding:13px;background:#e9f5ff;border-radius:9px;margin:10px 0}.timer{font-size:24px;font-weight:800;color:#0754a3}.error{color:#ad271c}.ok{color:#086e50}.actions{display:flex;flex-wrap:wrap;gap:5px}@media(max-width:540px){.row{grid-template-columns:1fr}.card{padding:16px}}</style></head><body><div class="wrap"><header><h1>SMART ONLINE EXAM</h1><p id="examHeaderSub">Sistem Ujian Online • Pilihan Ganda</p></header><section id="participantEntry" class="card hidden"><h2>Pendaftaran Peserta</h2><label>Pilih Sesi Ujian<select id="examSelect"></select></label><button type="button" id="refreshExams" class="alt" style="margin-bottom:12px">Muat Ulang Daftar Ujian</button><label>Nama lengkap<input id="participantName" maxlength="100"></label><label>Nomor identitas / pekerja<input id="employeeId" maxlength="60"></label><button id="join">Masuk Ruang Tunggu</button><p id="joinMsg" class="error"></p></section><section id="waiting" class="card hidden"><h2>Ruang Tunggu</h2><p id="waitingName"></p><button type="button" id="changeParticipant" class="alt">Ganti Peserta / Hapus Sesi Browser</button><p class="status">Anda telah terdaftar. Menunggu Admin Penguji menekan tombol <b>MULAI UJIAN</b>.</p><p class="small">Halaman memeriksa status secara otomatis setiap 2 detik.</p></section><section id="exam" class="card hidden"><div class="row"><div id="progress"></div><div class="timer" id="clock">00:00</div></div><p class="status" id="antiCheat">Pengawasan aktif: peringatan → kembali ke soal 1 → diskualifikasi.</p><p class="small" id="saveMsg">Jawaban disimpan ke server setiap kali dipilih.</p><h2 id="question"></h2><div id="options"></div><div class="actions"><button class="alt" id="prev">Sebelumnya</button><button id="next">Berikutnya</button><button class="alt" id="finish">Kumpulkan Jawaban</button></div><h3>Navigasi Soal</h3><div class="grid" id="questionNav"></div></section><section id="finished" class="card hidden"><h2>Ujian Selesai</h2><p class="status" id="finishedText"></p><p>Jawaban telah tersimpan di server. Tidak ada kunci jawaban atau nilai pada halaman peserta.</p></section><p id="message" role="status"></p></div><script>
+const URL='https://dhxafzgbwhgdnacwlwmx.supabase.co';
+const KEY='sb_publishable_601cYcH5OIyjzDPN-qFQew_zSlR3EcZ';
+const letters=['A','B','C','D'];
+const $=id=>document.getElementById(id);
+const sections=['participantEntry','waiting','exam','finished'];
+const store=window.localStorage;
+let QUESTIONS=[],token='',answers={},pos=0,serverOffset=0,deadline=0,phase='',poller=null,violationBusy=false,lastViolationAt=0,suppressFocusUntil=0;
+
+function show(id){sections.forEach(x=>$(x).classList.toggle('hidden',x!==id))}
+function notice(text,error=false){$('message').textContent=text;$('message').className=error?'error':'ok'}
+async function request(path,body){
+  const r=await fetch(URL+path,{method:'POST',headers:{'Content-Type':'application/json','apikey':KEY},body:JSON.stringify(body)});
+  const raw=await r.text();let d;try{d=JSON.parse(raw)}catch{d=raw}
+  if(!r.ok)throw Error(d.message||d.error_description||d.msg||'Server error '+r.status);
+  return d;
+}
+const rpc=(name,body={})=>request('/rest/v1/rpc/'+name,body);
+function guarded(fn){return async()=>{try{notice('');await fn()}catch(e){notice(e.message,true)}}}
+function saveToken(){store.setItem('mse_token_'+URL,token)}
+function beginPoll(){clearInterval(poller);poller=setInterval(sync,2000);sync()}
+function finishView(text){phase='finished';show('finished');$('finishedText').textContent=text;clearInterval(poller)}
+
+async function loadPublicExams(){
+  const list=await rpc('mse_public_exams');
+  const sel=$('examSelect');sel.replaceChildren();
+  const waitingList=list.filter(x=>x.status==='waiting');
+  if(!waitingList.length){
+    const o=document.createElement('option');o.value='';
+    o.textContent='Belum ada sesi ujian yang dibuka (tunggu Admin membuat sesi)';
+    sel.append(o);return;
+  }
+  waitingList.forEach(e=>{
+    const o=document.createElement('option');o.value=e.id;
+    o.textContent=e.title+' ('+e.question_count+' soal • '+e.duration_minutes+' menit)';
+    sel.append(o);
+  });
+}
+
+async function sync(){
+  try{
+    const d=await rpc('mse_state',{p_token:token});
+    $('examHeaderSub').textContent=d.title+' • '+d.question_count+' soal pilihan ganda';
+    if(d.server_now)serverOffset=new Date(d.server_now).getTime()-Date.now();
+    const end=d.started_at?new Date(d.started_at).getTime()+d.duration_minutes*60000:0;
+    deadline=end;
+    if(d.disqualified){finishView('DISKUALIFIKASI: tercatat 3 pelanggaran perpindahan halaman.');return}
+    if(d.submitted){finishView('Jawaban sudah dikumpulkan.');return}
+    if(d.status==='ended'||(d.status==='running'&&end&&Date.now()+serverOffset>=end)){
+      finishView('Waktu ujian telah berakhir. Jawaban yang tersimpan tetap tercatat.');return;
+    }
+    if(d.status==='running'){
+      if(phase==='exam'&&Number.isInteger(d.violations)){
+        $('antiCheat').textContent='Pelanggaran tercatat: '+d.violations+'/3. Tahap 1: peringatan; tahap 2: kembali ke soal 1; tahap 3: diskualifikasi.';
+      }
+      if(phase!=='exam'){
+        const rawQ=await rpc('mse_my_questions',{p_token:token});
+        QUESTIONS=rawQ.map(item=>({no:item.position,text:item.question,options:[item.a,item.b,item.c,item.d]}));
+        answers={};rawQ.forEach(item=>{if(item.answer)answers[item.position]=item.answer});
+        pos=0;phase='exam';show('exam');render();
+      }
+      tick();
+    }else if(d.status==='waiting'){
+      show('waiting');
+    }
+  }catch(e){
+    if(e.message.includes('tidak valid')){
+      store.removeItem('mse_token_'+URL);token='';phase='';clearInterval(poller);
+      await loadPublicExams();show('participantEntry');
+    }else{
+      notice('Koneksi: '+e.message,true);
+    }
+  }
+}
+
+function formatTime(ms){const s=Math.max(0,Math.ceil(ms/1000));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
+function tick(){const left=deadline-(Date.now()+serverOffset);$('clock').textContent=formatTime(left);$('clock').style.color=left<300000?'#b3261e':'#0754a3';if(left<=0&&phase==='exam')sync()}
+
+function render(){
+  if(!QUESTIONS.length)return;
+  const q=QUESTIONS[pos];
+  $('progress').textContent='Soal '+(pos+1)+' / '+QUESTIONS.length+' • '+Object.keys(answers).length+' dijawab';
+  $('question').textContent=q.no+'. '+q.text;
+  $('options').replaceChildren();
+  q.options.forEach((t,i)=>{
+    const l=document.createElement('label');l.className='opt';
+    const input=document.createElement('input');input.type='radio';input.name='choice';
+    input.checked=answers[q.no]===letters[i];
+    input.addEventListener('change',async()=>{
+      const previous=answers[q.no];answers[q.no]=letters[i];render();
+      $('saveMsg').textContent='Menyimpan jawaban...';
+      try{
+        await rpc('mse_save',{p_token:token,p_position:q.no,p_answer:letters[i]});
+        $('saveMsg').textContent='Jawaban soal '+q.no+' tersimpan di server.';
+      }catch(e){
+        if(previous)answers[q.no]=previous;else delete answers[q.no];
+        render();$('saveMsg').textContent='Gagal menyimpan: '+e.message;
+        notice('Jawaban tidak tersimpan, pilih kembali.',true);
+      }
+    });
+    const span=document.createElement('span');span.textContent=letters[i]+'. '+t;
+    l.append(input,span);$('options').append(l);
+  });
+  $('prev').disabled=pos===0;$('next').disabled=pos===QUESTIONS.length-1;
+  $('questionNav').replaceChildren();
+  QUESTIONS.forEach((item,i)=>{
+    const b=document.createElement('button');b.textContent=i+1;
+    b.className=(answers[item.no]?'answered ':'')+(i===pos?'active':'');
+    b.onclick=()=>{pos=i;render()};
+    $('questionNav').append(b);
+  });
+}
+
+$('refreshExams').onclick=guarded(loadPublicExams);
+$('changeParticipant').onclick=async()=>{
+  if(!confirm('Hapus sesi peserta dari browser ini? Jawaban yang sudah tersimpan di Supabase tidak terhapus.'))return;
+  store.removeItem('mse_token_'+URL);token='';phase='';clearInterval(poller);
+  await loadPublicExams();show('participantEntry');
+};
+
+$('join').onclick=guarded(async()=>{
+  const examId=$('examSelect').value;if(!examId)throw Error('Pilih sesi ujian terlebih dahulu.');
+  const name=$('participantName').value.trim(),id=$('employeeId').value.trim();
+  if(name.length<2||id.length<2)throw Error('Nama dan nomor identitas wajib diisi minimal 2 karakter.');
+  const d=await rpc('mse_join',{p_exam:examId,p_name:name,p_employee_id:id});
+  token=d.token;saveToken();phase='waiting';
+  $('waitingName').textContent=d.name+' | '+id+' ('+d.exam+')';
+  show('waiting');beginPoll();
+});
+
+$('prev').onclick=()=>{if(pos>0){pos--;render()}};
+$('next').onclick=()=>{if(pos<QUESTIONS.length-1){pos++;render()}};
+$('finish').onclick=guarded(async()=>{
+  suppressFocusUntil=Date.now()+2500;
+  if(!confirm('Kumpulkan jawaban dan akhiri pengerjaan Anda?'))return;
+  await rpc('mse_submit',{p_token:token});
+  finishView('Jawaban berhasil dikumpulkan.');
+});
+
+async function reportViolation(){
+  if(phase!=='exam'||violationBusy||Date.now()<suppressFocusUntil||Date.now()-lastViolationAt<1800)return;
+  violationBusy=true;lastViolationAt=Date.now();
+  try{
+    const eventId=crypto.randomUUID();
+    const d=await rpc('mse_violation',{p_token:token,p_event:eventId});
+    $('antiCheat').textContent='Pelanggaran: '+d.count+'/3';
+    if(d.disqualified){
+      finishView('DISKUALIFIKASI: pelanggaran ketiga. Jawaban sebelumnya tetap tercatat.');
+    }else if(d.count===2){
+      pos=0;render();
+      $('antiCheat').textContent='Pelanggaran kedua: kembali ke soal nomor 1. Jawaban sebelumnya tidak dihapus.';
+      alert('Pelanggaran kedua: ujian kembali ke soal nomor 1. Timer tetap berjalan.');
+    }else if(d.count===1){
+      $('antiCheat').textContent='Peringatan pertama: jangan meninggalkan halaman ujian.';
+      alert('Peringatan pertama: Anda terdeteksi meninggalkan halaman ujian.');
+    }
+  }catch(e){notice('Gagal mencatat pelanggaran: '+e.message,true)}
+  finally{violationBusy=false;suppressFocusUntil=Date.now()+1600}
+}
+
+document.addEventListener('visibilitychange',()=>{if(document.hidden)reportViolation()});
+window.addEventListener('blur',()=>{if(!document.hidden)reportViolation()});
+setInterval(()=>{if(phase==='exam')tick()},250);
+
+(async()=>{
+  token=store.getItem('mse_token_'+URL)||'';
+  if(token){
+    phase='waiting';show('waiting');$('waitingName').textContent='Memulihkan sesi peserta...';beginPoll();
+  }else{
+    try{await loadPublicExams()}catch(e){notice('Koneksi Supabase: '+e.message,true)}
+    show('participantEntry');
+  }
+})();
+</script></body></html>
