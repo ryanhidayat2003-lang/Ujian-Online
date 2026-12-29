@@ -2,6 +2,8 @@
 const URL='https://dhxafzgbwhgdnacwlwmx.supabase.co';
 const KEY='sb_publishable_601cYcH5OIyjzDPN-qFQew_zSlR3EcZ';
 const $=id=>document.getElementById(id);
+const store=window.localStorage;
+const JWT_KEY='mse_admin_jwt_'+URL;
 let jwt='',banks=[],exams=[],adminData=[],poller=null,autoEndingId='';
 const H=['NO','PERTANYAAN','PILIHAN_A','PILIHAN_B','PILIHAN_C','PILIHAN_D','KUNCI_JAWABAN','PEMBAHASAN','TINGKAT_KESULITAN','REFERENSI_MATERI'];
 
@@ -67,6 +69,30 @@ function getEffectiveExamInfo(e){
   return {effStatus,startMs,endMs};
 }
 
+function forceLogout(msg=''){
+  store.removeItem(JWT_KEY);
+  jwt='';
+  clearInterval(poller);
+  $('adminPanel').classList.add('hidden');
+  $('adminLogin').classList.remove('hidden');
+  if(msg)notice(msg,true);
+}
+
+function startAdminPoller(){
+  clearInterval(poller);
+  poller=setInterval(async()=>{
+    try{
+      exams=await rpc('mse_admin_exams',{},true);
+      updateStateUI(false);
+      await loadResults(true);
+    }catch(e){
+      if(e.message.includes('JWT')||e.message.includes('expired')||e.message.includes('tolak')){
+        forceLogout('Sesi login admin berakhir. Silakan login kembali.');
+      }
+    }
+  },3000);
+}
+
 async function refreshAll(keepSelection=true){
   const prevExam=$('examSelect').value;
   banks=await rpc('mse_admin_banks',{},true);
@@ -99,7 +125,6 @@ function updateStateUI(syncInputs=false){
   $('infoFormula').textContent='Koreksi otomatis: '+e.question_count+' soal ('+(e.mode==='all'?'Semua Soal':'Soal Acak')+'), KKM '+e.passing_score+', nilai = (jumlah benar / '+e.question_count+') × 100.';
   $('adminState').textContent='Status: '+effStatus.toUpperCase()+' | Jadwal Mulai: '+fmtWIB(e.scheduled_at)+' | Durasi: '+e.duration_minutes+' menit | Peserta: '+e.participants+' | Sisa waktu: '+rem;
 
-  // Jika waktu habis namun status di DB masih 'running', otomatis akhiri di server
   if(e.status==='running'&&effStatus==='ended'&&autoEndingId!==e.id){
     autoEndingId=e.id;
     rpc('mse_admin_action',{p_exam:e.id,p_action:'end'},true)
@@ -152,27 +177,21 @@ function exportCSV(){
 $('login').onclick=guarded(async()=>{
   const d=await request('/auth/v1/token?grant_type=password',{email:$('adminEmail').value.trim(),password:$('adminPassword').value});
   jwt=d.access_token;
+  store.setItem(JWT_KEY,jwt);
   $('adminLogin').classList.add('hidden');
   $('adminPanel').classList.remove('hidden');
   await refreshAll(false);
   const active=getSelectedExam();
   if(active&&!active.is_active){await rpc('mse_admin_activate_exam',{p_exam:active.id},true);await refreshAll(true)}
-  await loadResults();
-  clearInterval(poller);
-  poller=setInterval(async()=>{
-    try{
-      exams=await rpc('mse_admin_exams',{},true);
-      updateStateUI(false);
-      await loadResults(true);
-    }catch{}
-  },3000);
+  await loadResults(true);
+  startAdminPoller();
 });
 
 $('examSelect').onchange=guarded(async()=>{
   const e=getSelectedExam();
   if(e)await rpc('mse_admin_activate_exam',{p_exam:e.id},true);
   await refreshAll(true);
-  await loadResults();
+  await loadResults(false);
   notice('Sesi "'+e.title+'" ditetapkan sebagai sesi aktif di halaman peserta.');
 });
 
@@ -201,7 +220,7 @@ $('createExamBtn').onclick=guarded(async()=>{
   await refreshAll(false);
   $('examSelect').value=d.id;
   updateStateUI(true);
-  await loadResults();
+  await loadResults(true);
   $('bankAccordion').open=false;
   notice('Sesi ujian baru dibuat ('+d.count+' soal) dan otomatis aktif di layar peserta.');
 });
@@ -233,10 +252,25 @@ $('reset').onclick=guarded(async()=>{
   const e=getSelectedExam();if(!e)throw Error('Pilih sesi ujian terlebih dahulu.');
   if(!confirm('PERINGATAN: Hapus seluruh peserta & jawaban pada sesi "'+e.title+'" dan kembalikan status ke menunggu?'))return;
   await rpc('mse_admin_reset_exam',{p_exam:e.id},true);
-  await refreshAll(true);await loadResults();notice('Sesi ujian berhasil direset.');
+  await refreshAll(true);await loadResults(true);notice('Sesi ujian berhasil direset.');
 });
 
 $('results').onclick=guarded(()=>loadResults(false));
 $('export').onclick=guarded(async()=>{await loadResults(true);exportCSV()});
-$('logout').onclick=()=>{jwt='';clearInterval(poller);$('adminPanel').classList.add('hidden');$('adminLogin').classList.remove('hidden')};
+$('logout').onclick=()=>forceLogout('');
+
+(async()=>{
+  const savedJwt=store.getItem(JWT_KEY);
+  if(!savedJwt)return;
+  jwt=savedJwt;
+  try{
+    $('adminLogin').classList.add('hidden');
+    $('adminPanel').classList.remove('hidden');
+    await refreshAll(false);
+    await loadResults(true);
+    startAdminPoller();
+  }catch{
+    forceLogout('');
+  }
+})();
 </script></body></html>
