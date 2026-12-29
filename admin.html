@@ -2,16 +2,56 @@
 const URL='https://dhxafzgbwhgdnacwlwmx.supabase.co';
 const KEY='sb_publishable_601cYcH5OIyjzDPN-qFQew_zSlR3EcZ';
 const $=id=>document.getElementById(id);
-let jwt='',banks=[],exams=[],adminData=[],poller=null;
+  let jwt='',banks=[],exams=[],adminData=[],poller=null;
+  const sessionKey='mse_admin_auth_session_v1';
+  let authSession=null,refreshPromise=null;
+  function storeSession(d){
+    if(!d?.access_token||!d?.refresh_token)throw Error('Respons sesi login tidak lengkap.');
+    authSession={access_token:d.access_token,refresh_token:d.refresh_token,expires_at:Math.floor(Date.now()/1000)+Number(d.expires_in||3600)};
+    jwt=authSession.access_token;
+    localStorage.setItem(sessionKey,JSON.stringify(authSession));
+  }
+  function clearSession(){authSession=null;jwt='';localStorage.removeItem(sessionKey)}
+  async function refreshSession(){
+    if(refreshPromise)return refreshPromise;
+    refreshPromise=(async()=>{
+      if(!authSession?.refresh_token)throw Error('Sesi admin tidak ditemukan.');
+      const r=await fetch(URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{'Content-Type':'application/json','apikey':KEY},body:JSON.stringify({refresh_token:authSession.refresh_token})});
+      const d=await r.json();
+      if(!r.ok)throw Error(d.msg||d.error_description||d.message||'Sesi login sudah berakhir.');
+      storeSession(d);return jwt;
+    })();
+    try{return await refreshPromise}finally{refreshPromise=null}
+  }
+  async function ensureSession(){
+    if(!authSession){try{authSession=JSON.parse(localStorage.getItem(sessionKey)||'null')}catch{clearSession()}}
+    if(!authSession?.refresh_token)throw Error('Silakan login admin.');
+    if(!authSession.access_token||Number(authSession.expires_at||0)<Math.floor(Date.now()/1000)+90)await refreshSession();
+    else jwt=authSession.access_token;
+  }
+  async function enterDashboard(){
+    await refreshAll(false);
+    const active=getSelectedExam();
+    if(active&&!active.is_active){await rpc('mse_admin_activate_exam',{p_exam:active.id},true);await refreshAll(true)}
+    await loadResults();
+    $('adminLogin').classList.add('hidden');
+    $('adminPanel').classList.remove('hidden');
+    clearInterval(poller);
+    poller=setInterval(async()=>{try{exams=await rpc('mse_admin_exams',{},true);updateStateUI(false)}catch{}},3000);
+  }
+
 const H=['NO','PERTANYAAN','PILIHAN_A','PILIHAN_B','PILIHAN_C','PILIHAN_D','KUNCI_JAWABAN','PEMBAHASAN','TINGKAT_KESULITAN','REFERENSI_MATERI'];
 
 function notice(text,error=false){$('message').textContent=text;$('message').className=error?'error':'ok'}
-async function request(path,body,auth=false){
-  const r=await fetch(URL+path,{method:'POST',headers:{'Content-Type':'application/json','apikey':KEY,...(auth?{'Authorization':'Bearer '+jwt}:{})},body:JSON.stringify(body)});
-  const raw=await r.text();let d;try{d=JSON.parse(raw)}catch{d=raw}
-  if(!r.ok)throw Error(d.message||d.error_description||d.msg||'Server error '+r.status);
-  return d;
-}
+  async function request(path,body,auth=false){
+    if(auth)await ensureSession();
+    const send=()=>fetch(URL+path,{method:'POST',headers:{'Content-Type':'application/json','apikey':KEY,...(auth?{'Authorization':'Bearer '+jwt}:{})},body:JSON.stringify(body)});
+    let r=await send();
+    if(auth&&r.status===401){await refreshSession();r=await send()}
+    const raw=await r.text();let d;try{d=JSON.parse(raw)}catch{d=raw}
+    if(!r.ok)throw Error(d.message||d.error_description||d.msg||'Server error '+r.status);
+    return d;
+  }
 const rpc=(name,body={},auth=false)=>request('/rest/v1/rpc/'+name,body,auth);
 function guarded(fn){return async()=>{try{notice('');await fn()}catch(e){notice(e.message,true)}}}
 
@@ -134,24 +174,17 @@ function exportCSV(){
     ])
   ];
   const blob=new Blob(['\ufeff'+data.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=window.URL.createObjectURL(blob);
   a.download='HASIL_'+e.title.replace(/[^a-z0-9_-]/gi,'_')+'.csv';a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  setTimeout(()=>window.URL.revokeObjectURL(a.href),1000);
 }
 
-$('login').onclick=guarded(async()=>{
-  const d=await request('/auth/v1/token?grant_type=password',{email:$('adminEmail').value.trim(),password:$('adminPassword').value});
-  jwt=d.access_token;
-  $('adminLogin').classList.add('hidden');
-  $('adminPanel').classList.remove('hidden');
-  await refreshAll(false);
-  const active=getSelectedExam();
-  if(active&&!active.is_active){await rpc('mse_admin_activate_exam',{p_exam:active.id},true);await refreshAll(true)}
-  await loadResults();
-  clearInterval(poller);
-  poller=setInterval(async()=>{try{exams=await rpc('mse_admin_exams',{},true);updateStateUI(false)}catch{}},3000);
-});
-
+  $('login').onclick=guarded(async()=>{
+    const d=await request('/auth/v1/token?grant_type=password',{email:$('adminEmail').value.trim(),password:$('adminPassword').value});
+    storeSession(d);
+    $('adminPassword').value='';
+    await enterDashboard();
+  });
 $('examSelect').onchange=guarded(async()=>{
   const e=getSelectedExam();
   if(e)await rpc('mse_admin_activate_exam',{p_exam:e.id},true);
@@ -243,5 +276,22 @@ $('reset').onclick=guarded(async()=>{
 
 $('results').onclick=guarded(loadResults);
 $('export').onclick=guarded(async()=>{await loadResults();exportCSV()});
-$('logout').onclick=()=>{jwt='';clearInterval(poller);$('adminPanel').classList.add('hidden');$('adminLogin').classList.remove('hidden')};
+  $('logout').onclick=async()=>{
+    const token=jwt;
+    clearInterval(poller);poller=null;
+    clearSession();
+    $('adminPanel').classList.add('hidden');$('adminLogin').classList.remove('hidden');
+    $('adminPassword').value='';notice('Anda telah keluar dari akun admin.');
+    if(token){try{await fetch(URL+'/auth/v1/logout',{method:'POST',headers:{'apikey':KEY,'Authorization':'Bearer '+token}})}catch{}}
+  };
+  (async()=>{
+    if(!localStorage.getItem(sessionKey))return;
+    try{await ensureSession();await enterDashboard()}
+    catch(e){
+      // Kesalahan jaringan tidak boleh menghapus sesi yang masih dapat dipulihkan.
+      if(/Sesi|refresh|token|invalid|expired|login/i.test(e.message))clearSession();
+      $('adminPanel').classList.add('hidden');$('adminLogin').classList.remove('hidden');
+      $('loginMsg').textContent='Sesi belum dapat dipulihkan: '+e.message;
+    }
+  })();
 </script></body></html>
