@@ -58,7 +58,7 @@ async function refreshAll(keepSelection=true){
   banks=await rpc('mse_admin_banks',{},true);
   exams=await rpc('mse_admin_exams',{},true);
   const bSel=$('bankSelect');bSel.replaceChildren();
-  banks.forEach(b=>{const o=document.createElement('option');o.value=b.id;o.textContent=b.name+' ('+b.count+' soal)';bSel.append(o)});
+  banks.forEach(b=>{const o=document.createElement('option');o.value=b.id;o.textContent=b.name;bSel.append(o)});
   const eSel=$('examSelect');eSel.replaceChildren();
   exams.forEach(e=>{
     const o=document.createElement('option');o.value=e.id;
