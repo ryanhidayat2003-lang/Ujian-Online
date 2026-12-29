@@ -5,6 +5,7 @@ const letters=['A','B','C','D'];
 const $=id=>document.getElementById(id);
 const sections=['participantEntry','waiting','exam','finished'];
 const store=window.localStorage;
+let pendingSaves=0,submitting=false;
 let QUESTIONS=[],publicExams=[],token='',answers={},pos=0,serverOffset=0,deadline=0,scheduledStart=0,phase='',poller=null,violationBusy=false,lastViolationAt=0,suppressFocusUntil=0;
 
 function show(id){sections.forEach(x=>$(x).classList.toggle('hidden',x!==id))}
@@ -38,6 +39,13 @@ function updateEntryCountdown(){
   const ex=publicExams.find(x=>x.id===selectedId);
   const wrap=$('entryCountdownWrap');
   if(!ex){wrap.classList.add('hidden');return}
+  if(ex.status==='ended'){
+    wrap.classList.remove('hidden');
+    $('entryCountdownLabel').textContent='Status Sesi Ujian';
+    $('entryCountdown').textContent='SELESAI';
+    $('entryCountdown').style.color='#086e50';
+    return;
+  }
   if(ex.status==='running'){
     wrap.classList.remove('hidden');
     $('entryCountdownLabel').textContent='Status Sesi Ujian';
@@ -83,7 +91,7 @@ async function loadPublicExams(){
   }
   publicExams.forEach(e=>{
     const o=document.createElement('option');o.value=e.id;
-    const info=e.status==='running'?'SEDANG BERLANGSUNG':(e.scheduled_at?'Mulai '+fmtWIB(e.scheduled_at):'Menunggu Admin');
+    const info=e.status==='ended'?'SELESAI':e.status==='running'?'SEDANG BERLANGSUNG':(e.scheduled_at?'Mulai '+fmtWIB(e.scheduled_at):'Menunggu Admin');
     o.textContent=e.title+' ('+e.question_count+' soal • '+e.duration_minutes+' mnt • '+info+')';
     sel.append(o);
   });
@@ -191,12 +199,24 @@ $('join').onclick=guarded(async()=>{
 $('prev').onclick=()=>{if(pos>0){pos--;render()}};
 $('next').onclick=()=>{if(pos<QUESTIONS.length-1){pos++;render()}};
 $('finish').onclick=guarded(async()=>{
+  if(submitting||phase!=='exam')return;
+  const missing=QUESTIONS.filter(q=>!letters.includes(answers[q.no]));
+  if(missing.length){
+    notice('JAWABAN BELUM LENGKAP: '+missing.length+' dari '+QUESTIONS.length+' soal belum dijawab. Lengkapi semua soal sebelum mengumpulkan.',true);
+    alert('JAWABAN BELUM LENGKAP\n\nSudah dijawab: '+(QUESTIONS.length-missing.length)+' dari '+QUESTIONS.length+' soal.\nBelum dijawab: '+missing.length+' soal.\n\nSilakan lengkapi seluruh jawaban.');
+    const first=QUESTIONS.findIndex(q=>q.no===missing[0].no);
+    if(first>=0){pos=first;render()}
+    return;
+  }
+  if(pendingSaves>0){notice('Mohon tunggu hingga seluruh jawaban selesai disimpan ke server, lalu klik Kumpulkan Jawaban kembali.',true);return}
   suppressFocusUntil=Date.now()+2500;
-  if(!confirm('Kumpulkan jawaban dan akhiri pengerjaan Anda?'))return;
-  await rpc('mse_submit',{p_token:token});
-  finishView('Jawaban berhasil dikumpulkan.');
+  if(!confirm('Seluruh '+QUESTIONS.length+' soal sudah dijawab. Kumpulkan jawaban dan akhiri pengerjaan Anda?'))return;
+  submitting=true;$('finish').disabled=true;
+  try{
+    await rpc('mse_submit',{p_token:token});
+    finishView('Jawaban berhasil dikumpulkan.');
+  }finally{submitting=false;$('finish').disabled=false}
 });
-
 async function reportViolation(){
   if(phase!=='exam'||violationBusy||Date.now()<suppressFocusUntil||Date.now()-lastViolationAt<1800)return;
   violationBusy=true;lastViolationAt=Date.now();
