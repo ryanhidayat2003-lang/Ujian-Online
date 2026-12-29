@@ -5,7 +5,7 @@ const letters=['A','B','C','D'];
 const $=id=>document.getElementById(id);
 const sections=['participantEntry','waiting','exam','finished'];
 const store=window.localStorage;
-let QUESTIONS=[],publicExams=[],token='',answers={},pos=0,serverOffset=0,deadline=0,scheduledStart=0,phase='',poller=null,violationBusy=false,lastViolationAt=0,suppressFocusUntil=0;
+let QUESTIONS=[],publicExams=[],token='',answers={},pos=0,serverOffset=0,deadline=0,scheduledStart=0,phase='',poller=null,violationBusy=false,lastViolationAt=0,suppressFocusUntil=0,syncBusy=false,timeoutHandled=false;
 let participantMeta={name:'',employeeId:'',examTitle:''};
 
 function show(id){sections.forEach(x=>$(x).classList.toggle('hidden',x!==id))}
@@ -140,6 +140,8 @@ async function loadPublicExams(){
 }
 
 async function sync(){
+  if(syncBusy)return;
+  syncBusy=true;
   try{
     const d=await rpc('mse_state',{p_token:token});
     $('examHeaderSub').textContent=d.title+' • '+d.question_count+' soal pilihan ganda';
@@ -157,10 +159,12 @@ async function sync(){
       return;
     }
     if(d.status==='ended'||(d.status==='running'&&end&&Date.now()+serverOffset>=end)){
+      if(timeoutHandled)return;
+      timeoutHandled=true;
       try{
         const res=await rpc('mse_timeout_submit',{p_token:token});
         finishView('Waktu ujian telah berakhir. Jawaban otomatis dikumpulkan.',res);
-      }catch{
+      }catch(err){
         finishView('Waktu ujian telah berakhir. Jawaban yang tersimpan tetap tercatat.');
       }
       return;
@@ -192,11 +196,18 @@ async function sync(){
     }else{
       notice('Koneksi: '+e.message,true);
     }
+  }finally{
+    syncBusy=false;
   }
 }
 
 function formatTime(ms){const s=Math.max(0,Math.ceil(ms/1000));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
-function tick(){const left=deadline-(Date.now()+serverOffset);$('clock').textContent=formatTime(left);$('clock').style.color=left<300000?'#b3261e':'#0754a3';if(left<=0&&phase==='exam')sync()}
+function tick(){
+  const left=deadline-(Date.now()+serverOffset);
+  $('clock').textContent=formatTime(left);
+  $('clock').style.color=left<300000?'#b3261e':'#0754a3';
+  if(left<=0&&phase==='exam'&&!syncBusy&&!timeoutHandled)sync();
+}
 
 function render(){
   if(!QUESTIONS.length)return;
@@ -239,7 +250,7 @@ $('changeParticipant').onclick=async()=>{
   if(!confirm('Hapus sesi peserta dari browser ini? Jawaban yang sudah tersimpan di Supabase tidak terhapus.'))return;
   store.removeItem('mse_token_'+URL);
   store.removeItem('mse_meta_'+URL);
-  token='';phase='';scheduledStart=0;clearInterval(poller);
+  token='';phase='';scheduledStart=0;timeoutHandled=false;clearInterval(poller);
   await loadPublicExams();show('participantEntry');
 };
 
@@ -250,6 +261,7 @@ $('join').onclick=guarded(async()=>{
   const d=await rpc('mse_join',{p_exam:examId,p_name:name,p_employee_id:id});
   token=d.token;
   participantMeta={name:d.name||name,employeeId:id,examTitle:d.exam||''};
+  timeoutHandled=false;
   saveToken();phase='waiting';
   $('waitingName').textContent=d.name+' | '+id+' ('+d.exam+')';
   show('waiting');beginPoll();
