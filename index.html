@@ -157,7 +157,13 @@ async function sync(){
       return;
     }
     if(d.status==='ended'||(d.status==='running'&&end&&Date.now()+serverOffset>=end)){
-      finishView('Waktu ujian telah berakhir. Jawaban yang tersimpan tetap tercatat.');return;
+      try{
+        const res=await rpc('mse_timeout_submit',{p_token:token});
+        finishView('Waktu ujian telah berakhir. Jawaban otomatis dikumpulkan.',res);
+      }catch{
+        finishView('Waktu ujian telah berakhir. Jawaban yang tersimpan tetap tercatat.');
+      }
+      return;
     }
     if(d.status==='running'){
       if(phase==='exam'&&Number.isInteger(d.violations)){
